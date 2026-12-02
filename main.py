@@ -1,93 +1,96 @@
 import json
-from algorithms import Movie, to_minutes, to_time
+from algorithms import Movie, to_minutes
 from algorithms import highest_revenue_first, revenue_per_minute, earliest_finish_time, dynamic_revenue
 
-DATA_FILE = "screenings.json"
-RESULTS_FILE = "results.txt"   # created if it doesn't exist, overwritten if it does
+SET_NAMES = ["sparse", "medium", "dense", "natural"]
+ALGORITHM_NAMES = ["Highest revenue first", "Revenue per minute", "Earliest finish time", "Dynamic revenue"]
 
-# ---- load the data ----
-file = open(DATA_FILE)
-data = json.load(file)
-file.close()
+# all_results[set_name][num_screens] = one list of 4 revenues per example
+# (same order as ALGORITHM_NAMES). Kept so we can display it however we want later.
+all_results = {}
 
-theater = data["theater"]
-open_time = to_minutes(theater["open_time"])
-close_time = to_minutes(theater["close_time"])
+# all_tallies[set_name][num_screens] = how many examples each algorithm had the highest revenue in
+all_tallies = {}
 
-# ---- build the movie objects ----
-movies = []
-for m in data["movies"]:
-    movies.append(Movie(m["title"], m["runtime_minutes"], m["showings"]))
+# all_ties[set_name][num_screens] = how many examples had 2 or more algorithms tied for highest
+all_ties = {}
 
-# ---- gather every showing from every movie into one list ----
-all_shows = []
-for movie in movies:
-    for show in movie.showings:
-        all_shows.append(show)
+# all_tie_groups[set_name][num_screens] = which algorithms tied, and how many examples each group tied in
+# example: {"Highest revenue first + Dynamic revenue": 12, ...}
+all_tie_groups = {}
 
-print(f"{len(movies)} movies, {len(all_shows)} total showings")
-print(f"Seats per screen: {theater['seats_per_screen']}")
+for set_name in SET_NAMES:
+    # ---- load the data ----
+    file = open(f"screenings_{set_name}.json")
+    data = json.load(file)
+    file.close()
 
-# "w" mode creates the file if it's missing and overwrites it if it exists
-results_file = open(RESULTS_FILE, "w")
-results_file.write(f"{len(movies)} movies, {len(all_shows)} total showings\n")
-results_file.write(f"Seats per screen: {theater['seats_per_screen']}\n")
+    theater = data["theater"]
+    open_time = to_minutes(theater["open_time"])
+    close_time = to_minutes(theater["close_time"])
 
-# ---- run every algorithm for each screen count ----
-for num_screens in theater["screen_counts"]:
-    results = []
+    all_results[set_name] = {}
+    all_tallies[set_name] = {}
+    all_ties[set_name] = {}
+    all_tie_groups[set_name] = {}
+    for num_screens in theater["screen_counts"]:
+        all_results[set_name][num_screens] = []
+        all_tallies[set_name][num_screens] = [0, 0, 0, 0]
+        all_ties[set_name][num_screens] = 0
+        all_tie_groups[set_name][num_screens] = {}
 
-    screens, revenue = highest_revenue_first(all_shows, num_screens)
-    results.append(("Highest revenue first", revenue, screens))
+    # ---- go through each example in the file ----
+    for schedule in data["schedules"]:
+        # build the movie objects for this example
+        movies = []
+        for m in schedule["movies"]:
+            movies.append(Movie(m["title"], m["runtime_minutes"], m["showings"]))
 
-    screens, revenue = revenue_per_minute(all_shows, num_screens)
-    results.append(("Revenue per minute", revenue, screens))
+        # gather every showing into one list
+        all_shows = []
+        for movie in movies:
+            for show in movie.showings:
+                all_shows.append(show)
 
-    screens, revenue = earliest_finish_time(all_shows, num_screens)
-    results.append(("Earliest finish time", revenue, screens))
+        # run all 4 algorithms for each screen count
+        for num_screens in theater["screen_counts"]:
+            revenue_1 = highest_revenue_first(all_shows, num_screens)[1]
+            revenue_2 = revenue_per_minute(all_shows, num_screens)[1]
+            revenue_3 = earliest_finish_time(all_shows, num_screens)[1]
+            revenue_4 = dynamic_revenue(all_shows, num_screens, open_time, close_time)[1]
 
-    screens, revenue = dynamic_revenue(all_shows, num_screens, open_time, close_time)
-    results.append(("Dynamic revenue", revenue, screens))
+            revenues = [revenue_1, revenue_2, revenue_3, revenue_4]
+            all_results[set_name][num_screens].append(revenues)
 
-    # summary on the screen
+            # every algorithm that reaches the highest revenue gets a point (ties count for all)
+            best = max(revenues)
+            winner_names = []
+            for i in range(4):
+                if revenues[i] == best:
+                    all_tallies[set_name][num_screens][i] += 1
+                    winner_names.append(ALGORITHM_NAMES[i])
+
+            # if more than one algorithm reached the highest revenue, record who tied
+            if len(winner_names) > 1:
+                all_ties[set_name][num_screens] += 1
+                group = " + ".join(winner_names)
+                if group in all_tie_groups[set_name][num_screens]:
+                    all_tie_groups[set_name][num_screens][group] += 1
+                else:
+                    all_tie_groups[set_name][num_screens][group] = 1
+
+# ---- print the tallies ----
+for set_name in SET_NAMES:
     print()
-    print(f"===== {num_screens} screens =====")
-    for name, revenue, screens in results:
-        count = 0
-        for screen in screens:
-            count += len(screen)
-        print(f"{name:<24} ${revenue:>7,}   ({count} showings)")
+    print(f"===== {set_name} =====")
+    for num_screens in all_tallies[set_name]:
+        total = len(all_results[set_name][num_screens])
+        print(f"{num_screens} screens ({total} examples, {all_ties[set_name][num_screens]} had a tie for highest):")
+        for i in range(4):
+            print(f"  {ALGORITHM_NAMES[i]:<24}{all_tallies[set_name][num_screens][i]:>3}")
 
-    best_name = ""
-    best_revenue = -1
-    for name, revenue, screens in results:
-        if revenue > best_revenue:
-            best_revenue = revenue
-            best_name = name
-    print(f"Best: {best_name}")
-
-    # full schedules go in the results file
-    results_file.write("\n")
-    results_file.write("=" * 60 + "\n")
-    results_file.write(f"THEATER WITH {num_screens} SCREENS\n")
-    results_file.write("=" * 60 + "\n")
-
-    for name, revenue, screens in results:
-        results_file.write("\n")
-        results_file.write(f"--- {name} (total revenue: ${revenue:,}) ---\n")
-
-        for i in range(len(screens)):
-            screen_revenue = 0
-            for show in screens[i]:
-                screen_revenue += show["revenue"]
-
-            results_file.write(f"Screen {i + 1} (${screen_revenue:,}):\n")
-
-            # sort by start time so the schedule reads in order
-            ordered = sorted(screens[i], key=lambda s: s["start"])
-            for show in ordered:
-                results_file.write(f"  {to_time(show['start'])}-{to_time(show['end'])}  {show['title']}  ${show['revenue']:,}\n")
-
-results_file.close()
-print()
-print(f"Schedules written to {RESULTS_FILE}")
+        if all_ties[set_name][num_screens] > 0:
+            print("  Who tied:")
+            groups = all_tie_groups[set_name][num_screens]
+            for group in sorted(groups, key=lambda g: groups[g], reverse=True):
+                print(f"    {groups[group]:>3}  {group}")
