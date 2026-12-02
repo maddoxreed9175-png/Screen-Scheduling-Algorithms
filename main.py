@@ -1,4 +1,6 @@
 import json
+import math
+import time
 from algorithms import Movie, to_minutes
 from algorithms import highest_revenue_first, revenue_per_minute, earliest_finish_time, dynamic_revenue
 
@@ -6,7 +8,7 @@ SET_NAMES = ["sparse", "medium", "dense", "natural"]
 ALGORITHM_NAMES = ["Highest revenue first", "Revenue per minute", "Earliest finish time", "Dynamic revenue"]
 
 # all_results[set_name][num_screens] = one list of 4 revenues per example
-# (same order as ALGORITHM_NAMES). Kept so we can display it however we want later.
+# (same order as ALGORITHM_NAMES)
 all_results = {}
 
 # all_tallies[set_name][num_screens] = how many examples each algorithm had the highest revenue in
@@ -18,6 +20,9 @@ all_ties = {}
 # all_tie_groups[set_name][num_screens] = which algorithms tied, and how many examples each group tied in
 # example: {"Highest revenue first + Dynamic revenue": 12, ...}
 all_tie_groups = {}
+
+# all_times[set_name][num_screens] = total seconds each algorithm spent running (all examples added up)
+all_times = {}
 
 for set_name in SET_NAMES:
     # ---- load the data ----
@@ -33,11 +38,13 @@ for set_name in SET_NAMES:
     all_tallies[set_name] = {}
     all_ties[set_name] = {}
     all_tie_groups[set_name] = {}
+    all_times[set_name] = {}
     for num_screens in theater["screen_counts"]:
         all_results[set_name][num_screens] = []
         all_tallies[set_name][num_screens] = [0, 0, 0, 0]
         all_ties[set_name][num_screens] = 0
         all_tie_groups[set_name][num_screens] = {}
+        all_times[set_name][num_screens] = [0.0, 0.0, 0.0, 0.0]
 
     # ---- go through each example in the file ----
     for schedule in data["schedules"]:
@@ -52,12 +59,23 @@ for set_name in SET_NAMES:
             for show in movie.showings:
                 all_shows.append(show)
 
-        # run all 4 algorithms for each screen count
+        # run all 4 algorithms for each screen count, timing each one
         for num_screens in theater["screen_counts"]:
+            start_time = time.perf_counter()
             revenue_1 = highest_revenue_first(all_shows, num_screens)[1]
+            all_times[set_name][num_screens][0] += time.perf_counter() - start_time
+
+            start_time = time.perf_counter()
             revenue_2 = revenue_per_minute(all_shows, num_screens)[1]
+            all_times[set_name][num_screens][1] += time.perf_counter() - start_time
+
+            start_time = time.perf_counter()
             revenue_3 = earliest_finish_time(all_shows, num_screens)[1]
+            all_times[set_name][num_screens][2] += time.perf_counter() - start_time
+
+            start_time = time.perf_counter()
             revenue_4 = dynamic_revenue(all_shows, num_screens, open_time, close_time)[1]
+            all_times[set_name][num_screens][3] += time.perf_counter() - start_time
 
             revenues = [revenue_1, revenue_2, revenue_3, revenue_4]
             all_results[set_name][num_screens].append(revenues)
@@ -79,12 +97,16 @@ for set_name in SET_NAMES:
                 else:
                     all_tie_groups[set_name][num_screens][group] = 1
 
-# ---- print the tallies ----
+# ---- print the results ----
 for set_name in SET_NAMES:
     print()
     print(f"===== {set_name} =====")
+
     for num_screens in all_tallies[set_name]:
-        total = len(all_results[set_name][num_screens])
+        results = all_results[set_name][num_screens]
+        total = len(results)
+
+        # wins and ties
         print(f"{num_screens} screens ({total} examples, {all_ties[set_name][num_screens]} had a tie for highest):")
         for i in range(4):
             print(f"  {ALGORITHM_NAMES[i]:<24}{all_tallies[set_name][num_screens][i]:>3}")
@@ -94,3 +116,41 @@ for set_name in SET_NAMES:
             groups = all_tie_groups[set_name][num_screens]
             for group in sorted(groups, key=lambda g: groups[g], reverse=True):
                 print(f"    {groups[group]:>3}  {group}")
+
+        # percent-of-best statistics
+        # percent of best = this algorithm's revenue / the best revenue in that example * 100
+        # shortfall = how far below 100 it was, only counting examples it did not win
+        print()
+        print(f"  {'Algorithm':<24}{'Avg %':>8}{'Worst %':>9}{'Best %':>8}{'Std dev':>9}{'Shortfall':>11}{'Avg ms':>9}")
+
+        for i in range(4):
+            percents = []
+            shortfalls = []
+            for revenues in results:
+                top = max(revenues)
+                percent = revenues[i] / top * 100
+                percents.append(percent)
+                if revenues[i] < top:
+                    shortfalls.append(100 - percent)
+
+            average = sum(percents) / total
+            worst = min(percents)
+            best_case = max(percents)
+
+            # standard deviation of the percents (over all examples in this set)
+            squared_differences = 0
+            for percent in percents:
+                squared_differences += (percent - average) ** 2
+            std_dev = math.sqrt(squared_differences / total)
+
+            if len(shortfalls) > 0:
+                shortfall_text = f"{sum(shortfalls) / len(shortfalls):.2f}"
+            else:
+                shortfall_text = "n/a"
+
+            # average running time per example, in milliseconds
+            average_ms = all_times[set_name][num_screens][i] / total * 1000
+
+            print(f"  {ALGORITHM_NAMES[i]:<24}{average:>8.2f}{worst:>9.2f}{best_case:>8.2f}{std_dev:>9.2f}{shortfall_text:>11}{average_ms:>9.2f}")
+
+        print()
