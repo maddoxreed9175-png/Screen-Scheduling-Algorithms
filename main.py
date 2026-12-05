@@ -1,11 +1,24 @@
 import json
 import math
 import time
-from algorithms import Movie, to_minutes
-from algorithms import highest_revenue_first, revenue_per_minute, earliest_finish_time, dynamic_revenue
+from typing import cast
+
+from algorithms import (
+    dynamic_revenue,
+    earliest_finish_time,
+    highest_revenue_first,
+    revenue_per_minute,
+)
+from data import Movie, ScreeningData, Showing
+from util import to_minutes
 
 SET_NAMES = ["sparse", "medium", "dense", "natural"]
-ALGORITHM_NAMES = ["Highest revenue first", "Revenue per minute", "Earliest finish time", "Dynamic revenue"]
+ALGORITHM_NAMES = [
+    "Highest revenue first",
+    "Revenue per minute",
+    "Earliest finish time",
+    "Dynamic revenue",
+]
 
 # all_results[set_name][num_screens] = one list of 4 revenues per example
 # (same order as ALGORITHM_NAMES)
@@ -27,7 +40,7 @@ all_times = {}
 for set_name in SET_NAMES:
     # ---- load the data ----
     file = open(f"screenings_{set_name}.json")
-    data = json.load(file)
+    data: ScreeningData = cast(ScreeningData, json.load(file))
     file.close()
 
     theater = data["theater"]
@@ -49,12 +62,12 @@ for set_name in SET_NAMES:
     # ---- go through each example in the file ----
     for schedule in data["schedules"]:
         # build the movie objects for this example
-        movies = []
-        for m in schedule["movies"]:
-            movies.append(Movie(m["title"], m["runtime_minutes"], m["showings"]))
+        movies: list[Movie] = []
+        for movie in schedule["movies"]:
+            movies.append(Movie.from_dict(movie))
 
         # gather every showing into one list
-        all_shows = []
+        all_shows: list[Showing] = []
         for movie in movies:
             for show in movie.showings:
                 all_shows.append(show)
@@ -74,7 +87,9 @@ for set_name in SET_NAMES:
             all_times[set_name][num_screens][2] += time.perf_counter() - start_time
 
             start_time = time.perf_counter()
-            revenue_4 = dynamic_revenue(all_shows, num_screens, open_time, close_time)[1]
+            revenue_4 = dynamic_revenue(all_shows, num_screens, open_time, close_time)[
+                1
+            ]
             all_times[set_name][num_screens][3] += time.perf_counter() - start_time
 
             revenues = [revenue_1, revenue_2, revenue_3, revenue_4]
@@ -107,9 +122,13 @@ for set_name in SET_NAMES:
         total = len(results)
 
         # wins and ties
-        print(f"{num_screens} screens ({total} examples, {all_ties[set_name][num_screens]} had a tie for highest):")
+        print(
+            f"{num_screens} screens ({total} examples, {all_ties[set_name][num_screens]} had a tie for highest):"
+        )
         for i in range(4):
-            print(f"  {ALGORITHM_NAMES[i]:<24}{all_tallies[set_name][num_screens][i]:>3}")
+            print(
+                f"  {ALGORITHM_NAMES[i]:<24}{all_tallies[set_name][num_screens][i]:>3}"
+            )
 
         if all_ties[set_name][num_screens] > 0:
             print("  Who tied:")
@@ -121,7 +140,9 @@ for set_name in SET_NAMES:
         # percent of best = this algorithm's revenue / the best revenue in that example * 100
         # shortfall = how far below 100 it was, only counting examples it did not win
         print()
-        print(f"  {'Algorithm':<24}{'Avg %':>8}{'Worst %':>9}{'Best %':>8}{'Std dev':>9}{'Shortfall':>11}{'Avg ms':>9}")
+        print(
+            f"  {'Algorithm':<24}{'Avg %':>8}{'Worst %':>9}{'Best %':>8}{'Std dev':>9}{'Shortfall':>11}{'Avg ms':>9}"
+        )
 
         for i in range(4):
             percents = []
@@ -151,6 +172,8 @@ for set_name in SET_NAMES:
             # average running time per example, in milliseconds
             average_ms = all_times[set_name][num_screens][i] / total * 1000
 
-            print(f"  {ALGORITHM_NAMES[i]:<24}{average:>8.2f}{worst:>9.2f}{best_case:>8.2f}{std_dev:>9.2f}{shortfall_text:>11}{average_ms:>9.2f}")
+            print(
+                f"  {ALGORITHM_NAMES[i]:<24}{average:>8.2f}{worst:>9.2f}{best_case:>8.2f}{std_dev:>9.2f}{shortfall_text:>11}{average_ms:>9.2f}"
+            )
 
         print()

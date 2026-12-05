@@ -1,35 +1,7 @@
-def to_minutes(time_text):
-    # "13:30" -> 810 (minutes since midnight). "24:00" -> 1440.
-    parts = time_text.split(":")
-    return int(parts[0]) * 60 + int(parts[1])
+from data import Showing
 
 
-def to_time(minutes):
-    # 810 -> "13:30"
-    hours = minutes // 60
-    mins = minutes % 60
-    return f"{hours:02d}:{mins:02d}"
-
-
-class Movie:
-    def __init__(self, title, runtime, showings):
-        self.title = title
-        self.runtime = runtime
-        self.showings = []
-
-        # each showing is a dictionary, with times converted to minutes
-        for s in showings:
-            show = {
-                "title": title,
-                "start": to_minutes(s["start"]),
-                "end": to_minutes(s["end"]),
-                "attendance": s["expected_attendance"],
-                "revenue": s["expected_revenue"],
-            }
-            self.showings.append(show)
-
-
-def place_show(screens, show):
+def place_show(screens: list[list[Showing]], show: Showing) -> bool:
     # Tries to put a showing on one of the screens.
     # A screen works if the showing doesn't overlap anything already on it.
     # If several screens work, pick the one with the smallest gap before the
@@ -42,13 +14,13 @@ def place_show(screens, show):
         conflict = False
         latest_end = 0
         for other in screens[i]:
-            if show["start"] < other["end"] and other["start"] < show["end"]:
+            if show.start < other.end and other.start < show.end:
                 conflict = True
-            elif other["end"] <= show["start"] and other["end"] > latest_end:
-                latest_end = other["end"]
+            elif other.end <= show.start and other.end > latest_end:
+                latest_end = other.end
 
         if not conflict:
-            gap = show["start"] - latest_end
+            gap = show.start - latest_end
             if best_gap is None or gap < best_gap:
                 best_gap = gap
                 best_screen = i
@@ -60,18 +32,20 @@ def place_show(screens, show):
     return True
 
 
-def total_revenue(screens):
+def total_revenue(screens: list[list[Showing]]) -> int:
     total = 0
     for screen in screens:
         for show in screen:
-            total += show["revenue"]
+            total += show.revenue
     return total
 
 
-def highest_revenue_first(shows, num_screens):
+def highest_revenue_first(
+    shows: list[Showing], num_screens: int
+) -> tuple[list[list[Showing]], int]:
     # Greedy: take the highest-revenue showing first, skip any that conflict.
     screens = [[] for i in range(num_screens)]
-    ordered = sorted(shows, key=lambda s: s["revenue"], reverse=True)
+    ordered = sorted(shows, key=lambda s: s.revenue, reverse=True)
 
     for show in ordered:
         place_show(screens, show)
@@ -79,10 +53,12 @@ def highest_revenue_first(shows, num_screens):
     return screens, total_revenue(screens)
 
 
-def revenue_per_minute(shows, num_screens):
+def revenue_per_minute(
+    shows: list[Showing], num_screens: int
+) -> tuple[list[list[Showing]], int]:
     # Greedy: same idea, but ranked by revenue divided by length of showing.
     screens = [[] for i in range(num_screens)]
-    ordered = sorted(shows, key=lambda s: s["revenue"] / (s["end"] - s["start"]), reverse=True)
+    ordered = sorted(shows, key=lambda s: s.revenue / (s.end - s.start), reverse=True)
 
     for show in ordered:
         place_show(screens, show)
@@ -90,10 +66,12 @@ def revenue_per_minute(shows, num_screens):
     return screens, total_revenue(screens)
 
 
-def earliest_finish_time(shows, num_screens):
+def earliest_finish_time(
+    shows: list[Showing], num_screens: int
+) -> tuple[list[list[Showing]], int]:
     # Greedy: always consider the showing that finishes earliest next.
     screens = [[] for i in range(num_screens)]
-    ordered = sorted(shows, key=lambda s: s["end"])
+    ordered = sorted(shows, key=lambda s: s.end)
 
     for show in ordered:
         place_show(screens, show)
@@ -101,7 +79,9 @@ def earliest_finish_time(shows, num_screens):
     return screens, total_revenue(screens)
 
 
-def dynamic_revenue(shows, num_screens, open_time, close_time):
+def dynamic_revenue(
+    shows: list[Showing], num_screens: int, open_time: int, close_time: int
+) -> tuple[list[list[Showing]], int]:
     # Dynamic programming, one screen at a time.
     #
     # best[t]   = best possible revenue from opening time up to minute t
@@ -122,9 +102,9 @@ def dynamic_revenue(shows, num_screens, open_time, close_time):
             best[t] = best[t - 1]  # option 1: nothing ends at t, keep previous best
 
             for show in remaining:
-                if show["end"] == t and show["start"] >= open_time:
+                if show.end == t and show.start >= open_time:
                     # option 2: use this showing, plus the best before it starts
-                    value = best[show["start"]] + show["revenue"]
+                    value = best[show.start] + show.revenue
                     if value > best[t]:
                         best[t] = value
                         chosen[t] = show
@@ -135,7 +115,7 @@ def dynamic_revenue(shows, num_screens, open_time, close_time):
         while t > open_time:
             if chosen[t] is not None:
                 schedule.append(chosen[t])
-                t = chosen[t]["start"]
+                t = chosen[t].start
             else:
                 t = t - 1
         schedule.reverse()
