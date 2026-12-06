@@ -12,6 +12,8 @@ To run the main script:
 uv run main.py
 ```
 
+Visualization of results can be found in `visualize.ipynb`.
+
 ## Statistics
 - Avg %: Average of the algorithm's revenue as a percent of the best revenue in each example.
 - Worst %: The algorithm's lowest percent across all of the examples. If it's 100%, then it was optimal or tied for optimal in every example.
