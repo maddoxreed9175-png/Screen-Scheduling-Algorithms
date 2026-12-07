@@ -1,3 +1,5 @@
+from collections import deque
+
 from data import Showing
 
 
@@ -122,5 +124,114 @@ def dynamic_revenue(
 
         screens.append(schedule)
         remaining = [s for s in remaining if s not in schedule]
+
+    return screens, total_revenue(screens)
+
+
+def _add_edge(
+    graph: list[list[list[int]]], source: int, target: int, capacity: int, cost: int
+) -> None:
+    # Edge layout: [target, reverse edge index, remaining capacity, cost].
+    graph[source].append([target, len(graph[target]), capacity, cost])
+    graph[target].append([source, len(graph[source]) - 1, 0, -cost])
+
+
+def _min_cost_flow(
+    graph: list[list[list[int]]], source: int, sink: int, amount: int
+) -> None:
+    graph_size = len(graph)
+
+    while amount > 0:
+        distance: list[int | None] = [None] * graph_size
+        previous_node = [-1] * graph_size
+        previous_edge = [-1] * graph_size
+        in_queue = [False] * graph_size
+        distance[source] = 0
+        queue = deque([source])
+        in_queue[source] = True
+
+        # Bellman-Ford/SPFA: costs are negative, so Dijkstra cannot be used.
+        while queue:
+            node = queue.popleft()
+            in_queue[node] = False
+
+            for edge_index, edge in enumerate(graph[node]):
+                target, _, capacity, cost = edge
+                if capacity == 0:
+                    continue
+                new_distance = distance[node] + cost
+                if distance[target] is None or new_distance < distance[target]:
+                    distance[target] = new_distance
+                    previous_node[target] = node
+                    previous_edge[target] = edge_index
+                    if not in_queue[target]:
+                        queue.append(target)
+                        in_queue[target] = True
+
+        if distance[sink] is None:
+            return  # no more paths, should not happen while screens are available
+
+        added = amount
+        node = sink
+        while node != source:
+            edge = graph[previous_node[node]][previous_edge[node]]
+            added = min(added, edge[2])
+            node = previous_node[node]
+
+        node = sink
+        while node != source:
+            edge = graph[previous_node[node]][previous_edge[node]]
+            edge[2] -= added
+            graph[node][edge[1]][2] += added
+            node = previous_node[node]
+
+        amount -= added
+
+
+def min_cost_flow(
+    shows: list[Showing], num_screens: int
+) -> tuple[list[list[Showing]], int]:
+    # Min-cost flow solution:
+    # Each node is a time point, a showing is an edge that can carry one unit of flow (aka being shown on one screen),
+    # and one unit of flow from opening to closing is one screen's schedule.
+    # Sending one unit per screen therefore finds the highest-revenue set of showings that fits on the screens.
+    screens: list[list[Showing]] = [[] for _ in range(num_screens)]
+    if num_screens <= 0 or not shows:
+        return screens, 0
+
+    # Make a list of all unique time points to be used as nodes in the graph
+    times = sorted({show.start for show in shows} | {show.end for show in shows})
+    time_index = {time: i for i, time in enumerate(times)}
+    graph: list[list[list[int]]] = [[] for _ in times]
+
+    # A screen can sit idle between any two consecutive showings,
+    # add a zero-cost edge for these cases
+    for i in range(len(times) - 1):
+        _add_edge(graph, i, i + 1, num_screens, 0)
+
+    # Add edges for each showing, with capacity 1 and cost -revenue
+    show_edges: list[tuple[int, int]] = []
+    for show in shows:
+        source = time_index[show.start]
+        target = time_index[show.end]
+        show_edges.append((source, len(graph[source])))
+        _add_edge(graph, source, target, 1, -show.revenue)
+
+    # Solve the min-cost flow problem
+    _min_cost_flow(graph, 0, len(times) - 1, num_screens)
+
+    # A showing edge has capacity 1, so zero remaining capacity means it was
+    # selected by the optimal solution.
+    selected = [
+        show
+        for show, (source, edge_index) in zip(shows, show_edges)
+        if graph[source][edge_index][2] == 0
+    ]
+
+    # The flow guarantees at most num_screens showings overlap at any time, so
+    # a screen is always free and place_show can place every selected showing.
+    selected.sort(key=lambda s: s.start)
+    for show in selected:
+        place_show(screens, show)
 
     return screens, total_revenue(screens)

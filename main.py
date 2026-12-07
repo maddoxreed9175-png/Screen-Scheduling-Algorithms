@@ -7,6 +7,7 @@ from algorithms import (
     dynamic_revenue,
     earliest_finish_time,
     highest_revenue_first,
+    min_cost_flow,
     revenue_per_minute,
 )
 from data import Movie, ScreeningData, Showing
@@ -20,12 +21,14 @@ AlgorithmName = Literal[
     "Revenue per minute",
     "Earliest finish time",
     "Dynamic revenue",
+    "Min-cost flow",
 ]
 ALGORITHM_NAMES: list[AlgorithmName] = [
     "Highest revenue first",
     "Revenue per minute",
     "Earliest finish time",
     "Dynamic revenue",
+    "Min-cost flow",
 ]
 
 
@@ -89,10 +92,10 @@ def run_algorithms() -> RunResults:
         all_times[set_name] = {}
         for num_screens in theater["screen_counts"]:
             all_results[set_name][num_screens] = []
-            all_tallies[set_name][num_screens] = [0, 0, 0, 0]
+            all_tallies[set_name][num_screens] = [0] * len(ALGORITHM_NAMES)
             all_ties[set_name][num_screens] = 0
             all_tie_groups[set_name][num_screens] = {}
-            all_times[set_name][num_screens] = [0.0, 0.0, 0.0, 0.0]
+            all_times[set_name][num_screens] = [0.0] * len(ALGORITHM_NAMES)
 
         # ---- go through each example in the file ----
         for schedule in data["schedules"]:
@@ -107,7 +110,7 @@ def run_algorithms() -> RunResults:
                 for show in movie.showings:
                     all_shows.append(show)
 
-            # run all 4 algorithms for each screen count, timing each one
+            # run every algorithm for each screen count, timing each one
             for num_screens in theater["screen_counts"]:
                 start_time = time.perf_counter()
                 revenue_1 = highest_revenue_first(all_shows, num_screens)[1]
@@ -127,13 +130,17 @@ def run_algorithms() -> RunResults:
                 )[1]
                 all_times[set_name][num_screens][3] += time.perf_counter() - start_time
 
-                revenues = [revenue_1, revenue_2, revenue_3, revenue_4]
+                start_time = time.perf_counter()
+                revenue_5 = min_cost_flow(all_shows, num_screens)[1]
+                all_times[set_name][num_screens][4] += time.perf_counter() - start_time
+
+                revenues = [revenue_1, revenue_2, revenue_3, revenue_4, revenue_5]
                 all_results[set_name][num_screens].append(revenues)
 
                 # every algorithm that reaches the highest revenue gets a point (ties count for all)
                 best = max(revenues)
                 winner_names: list[AlgorithmName] = []
-                for i in range(4):
+                for i in range(len(ALGORITHM_NAMES)):
                     if revenues[i] == best:
                         all_tallies[set_name][num_screens][i] += 1
                         winner_names.append(ALGORITHM_NAMES[i])
@@ -155,7 +162,7 @@ def run_algorithms() -> RunResults:
             results = all_results[set_name][num_screens]
             total = len(results)
             stats: list[AlgorithmStats] = []
-            for i in range(4):
+            for i in range(len(ALGORITHM_NAMES)):
                 percents: list[float] = []
                 shortfalls: list[float] = []
                 for revenues in results:
@@ -222,7 +229,7 @@ def print_results(run: RunResults) -> None:
             print(
                 f"{num_screens} screens ({total} examples, {all_ties[set_name][num_screens]} had a tie for highest):"
             )
-            for i in range(4):
+            for i in range(len(ALGORITHM_NAMES)):
                 print(
                     f"  {algorithm_names[i]:<24}{all_tallies[set_name][num_screens][i]:>3}"
                 )
@@ -241,7 +248,7 @@ def print_results(run: RunResults) -> None:
                 f"  {'Algorithm':<24}{'Avg %':>8}{'Worst %':>9}{'Best %':>8}{'Std dev':>9}{'Shortfall':>11}{'Avg ms':>9}"
             )
 
-            for i in range(4):
+            for i in range(len(ALGORITHM_NAMES)):
                 stat = all_stats[set_name][num_screens][i]
                 shortfall = stat["shortfall_percent"]
                 shortfall_text = "n/a" if shortfall is None else f"{shortfall:.2f}"
