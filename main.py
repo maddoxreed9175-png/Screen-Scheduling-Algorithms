@@ -16,6 +16,18 @@ from util import to_minutes
 SetName = Literal["sparse", "medium", "dense", "natural"]
 SET_NAMES: list[SetName] = ["sparse", "medium", "dense", "natural"]
 
+# How many times more showings per movie than the standard data.
+# 1 = the standard files, 10 and 100 = the *_10x.json and *_100x.json files
+# (made by generate_schedules.py)
+SCALES = [1, 10, 100]
+
+
+def data_file_name(set_name: SetName, scale: int) -> str:
+    # the standard amount keeps the original file names
+    if scale == 1:
+        return f"screenings_{set_name}.json"
+    return f"screenings_{set_name}_{scale}x.json"
+
 AlgorithmName = Literal[
     "Highest revenue first",
     "Revenue per minute",
@@ -53,7 +65,7 @@ class RunResults(TypedDict):
     stats: dict[SetName, dict[int, list[AlgorithmStats]]]
 
 
-def run_algorithms() -> RunResults:
+def run_algorithms(scale: int = 1) -> RunResults:
     # all_results[set_name][num_screens] = one list of 4 revenues per example
     # (same order as ALGORITHM_NAMES)
     all_results: dict[SetName, dict[int, list[list[int]]]] = {}
@@ -76,7 +88,7 @@ def run_algorithms() -> RunResults:
 
     for set_name in SET_NAMES:
         # ---- load the data ----
-        file = open(f"screenings_{set_name}.json")
+        file = open(data_file_name(set_name, scale))
         data: ScreeningData = cast(ScreeningData, json.load(file))
         file.close()
 
@@ -261,4 +273,12 @@ def print_results(run: RunResults) -> None:
 
 
 if __name__ == "__main__":
-    print_results(run_algorithms())
+    for scale in SCALES:
+        print()
+        print("#" * 60)
+        if scale == 1:
+            print("# STANDARD AMOUNT OF SHOWINGS PER MOVIE")
+        else:
+            print(f"# {scale}x THE SHOWINGS PER MOVIE")
+        print("#" * 60)
+        print_results(run_algorithms(scale))

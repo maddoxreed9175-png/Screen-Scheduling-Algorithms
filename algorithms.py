@@ -123,7 +123,12 @@ def dynamic_revenue(
         schedule.reverse()
 
         screens.append(schedule)
-        remaining = [s for s in remaining if s not in schedule]
+
+        # Remove the chosen showings by identity (id), not by matching fields. With lots of
+        # showings, two different showings can have identical fields (same movie, times,
+        # attendance, revenue), and matching by fields would remove both.
+        chosen_ids = {id(s) for s in schedule}
+        remaining = [s for s in remaining if id(s) not in chosen_ids]
 
     return screens, total_revenue(screens)
 
