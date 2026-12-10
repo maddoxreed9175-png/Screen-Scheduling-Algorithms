@@ -133,6 +133,62 @@ def dynamic_revenue(
     return screens, total_revenue(screens)
 
 
+def dynamic_revenue_compressed(
+    shows: list[Showing], num_screens: int, open_time: int, close_time: int
+) -> tuple[list[list[Showing]], int]:
+    # Same DP as dynamic_revenue, with the time axis compressed to the minutes
+    # where a showing starts or ends. The DP values cannot change between those
+    # minutes, so this returns the same schedules using O(number of showings)
+    # table space instead of O(close_time).
+    #
+    # Showings outside [open_time, close_time] can never be selected, so they
+    # are dropped before the time points are collected.
+    screens = []
+    remaining = [s for s in shows if s.start >= open_time and s.end <= close_time]
+
+    times = sorted(
+        {open_time, close_time}
+        | {s.start for s in remaining}
+        | {s.end for s in remaining}
+    )
+    time_index = {time: i for i, time in enumerate(times)}
+
+    for _ in range(num_screens):
+        # Bucket by end time so each remaining showing is looked at once,
+        # instead of scanning every showing for every minute.
+        by_end: dict[int, list[Showing]] = {}
+        for show in remaining:
+            by_end.setdefault(show.end, []).append(show)
+
+        best = [0] * len(times)
+        chosen = [None] * len(times)
+
+        for i in range(1, len(times)):
+            best[i] = best[i - 1]
+            for show in by_end.get(times[i], ()):
+                value = best[time_index[show.start]] + show.revenue
+                if value > best[i]:
+                    best[i] = value
+                    chosen[i] = show
+
+        schedule = []
+        i = len(times) - 1
+        while i > 0:
+            if chosen[i] is not None:
+                schedule.append(chosen[i])
+                i = time_index[chosen[i].start]
+            else:
+                i -= 1
+        schedule.reverse()
+
+        screens.append(schedule)
+
+        chosen_ids = {id(s) for s in schedule}
+        remaining = [s for s in remaining if id(s) not in chosen_ids]
+
+    return screens, total_revenue(screens)
+
+
 def _add_edge(
     graph: list[list[list[int]]], source: int, target: int, capacity: int, cost: int
 ) -> None:
@@ -238,5 +294,59 @@ def min_cost_flow(
     selected.sort(key=lambda s: s.start)
     for show in selected:
         place_show(screens, show)
+
+    return screens, total_revenue(screens)
+
+def brute_force(
+    shows: list[Showing], num_screens: int
+) -> tuple[list[list[Showing]], int]:
+    # Exhaustive search: try every subset of showings and keep the one with the
+    # highest revenue that fits on the screens. Exponential (2^n), so it is only
+    # usable on small inputs. It exists to check that the other algorithms
+    # (especially min-cost flow) really find the best answer.
+    #
+    # A set of showings fits on num_screens screens exactly when no more than
+    # num_screens of them are running at the same moment (interval graph
+    # coloring), so each subset is checked by counting overlaps.
+    #
+    # The search goes through showings in order of start time and decides
+    # "use it" or "skip it" for each. The only shortcut: once a partial choice
+    # already needs more than num_screens screens, every larger subset built
+    # from it also does, so those are skipped. There is no revenue-based
+    # pruning, so every subset that fits is still looked at.
+    ordered = sorted(shows, key=lambda s: s.start)
+    count = len(ordered)
+
+    best_revenue = 0
+    best_choice: list[Showing] = []
+    chosen: list[Showing] = []
+
+    def search(index: int, running_ends: list[int], revenue: int) -> None:
+        nonlocal best_revenue, best_choice
+        if index == count:
+            if revenue > best_revenue:
+                best_revenue = revenue
+                best_choice = list(chosen)
+            return
+
+        show = ordered[index]
+        # showings that ended at or before this start no longer take up a screen
+        still_running = [end for end in running_ends if end > show.start]
+
+        # option 1: skip this showing
+        search(index + 1, still_running, revenue)
+
+        # option 2: use this showing, if a screen is free
+        if len(still_running) < num_screens:
+            chosen.append(show)
+            search(index + 1, still_running + [show.end], revenue + show.revenue)
+            chosen.pop()
+
+    search(0, [], 0)
+
+    screens: list[list[Showing]] = [[] for _ in range(num_screens)]
+    for show in best_choice:
+        placed = place_show(screens, show)
+        assert placed, "brute force picked a set that does not fit on the screens"
 
     return screens, total_revenue(screens)

@@ -5,6 +5,7 @@ from typing import Literal, TypedDict, cast
 
 from algorithms import (
     dynamic_revenue,
+    dynamic_revenue_compressed,
     earliest_finish_time,
     highest_revenue_first,
     min_cost_flow,
@@ -28,11 +29,13 @@ def data_file_name(set_name: SetName, scale: int) -> str:
         return f"screenings_{set_name}.json"
     return f"screenings_{set_name}_{scale}x.json"
 
+
 AlgorithmName = Literal[
     "Highest revenue first",
     "Revenue per minute",
     "Earliest finish time",
     "Dynamic revenue",
+    "Dynamic revenue (compressed)",
     "Min-cost flow",
 ]
 ALGORITHM_NAMES: list[AlgorithmName] = [
@@ -40,6 +43,7 @@ ALGORITHM_NAMES: list[AlgorithmName] = [
     "Revenue per minute",
     "Earliest finish time",
     "Dynamic revenue",
+    "Dynamic revenue (compressed)",
     "Min-cost flow",
 ]
 
@@ -66,7 +70,7 @@ class RunResults(TypedDict):
 
 
 def run_algorithms(scale: int = 1) -> RunResults:
-    # all_results[set_name][num_screens] = one list of 4 revenues per example
+    # all_results[set_name][num_screens] = one list of revenues per example
     # (same order as ALGORITHM_NAMES)
     all_results: dict[SetName, dict[int, list[list[int]]]] = {}
 
@@ -143,10 +147,23 @@ def run_algorithms(scale: int = 1) -> RunResults:
                 all_times[set_name][num_screens][3] += time.perf_counter() - start_time
 
                 start_time = time.perf_counter()
-                revenue_5 = min_cost_flow(all_shows, num_screens)[1]
+                revenue_5 = dynamic_revenue_compressed(
+                    all_shows, num_screens, open_time, close_time
+                )[1]
                 all_times[set_name][num_screens][4] += time.perf_counter() - start_time
 
-                revenues = [revenue_1, revenue_2, revenue_3, revenue_4, revenue_5]
+                start_time = time.perf_counter()
+                revenue_6 = min_cost_flow(all_shows, num_screens)[1]
+                all_times[set_name][num_screens][5] += time.perf_counter() - start_time
+
+                revenues = [
+                    revenue_1,
+                    revenue_2,
+                    revenue_3,
+                    revenue_4,
+                    revenue_5,
+                    revenue_6,
+                ]
                 all_results[set_name][num_screens].append(revenues)
 
                 # every algorithm that reaches the highest revenue gets a point (ties count for all)
