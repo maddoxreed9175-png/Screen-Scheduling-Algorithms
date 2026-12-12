@@ -5,7 +5,6 @@ from typing import Literal, TypedDict, cast
 
 from algorithms import (
     dynamic_revenue,
-    dynamic_revenue_compressed,
     earliest_finish_time,
     highest_revenue_first,
     min_cost_flow,
@@ -35,7 +34,6 @@ AlgorithmName = Literal[
     "Revenue per minute",
     "Earliest finish time",
     "Dynamic revenue",
-    "Dynamic revenue (compressed)",
     "Min-cost flow",
 ]
 ALGORITHM_NAMES: list[AlgorithmName] = [
@@ -43,7 +41,6 @@ ALGORITHM_NAMES: list[AlgorithmName] = [
     "Revenue per minute",
     "Earliest finish time",
     "Dynamic revenue",
-    "Dynamic revenue (compressed)",
     "Min-cost flow",
 ]
 
@@ -147,23 +144,10 @@ def run_algorithms(scale: int = 1) -> RunResults:
                 all_times[set_name][num_screens][3] += time.perf_counter() - start_time
 
                 start_time = time.perf_counter()
-                revenue_5 = dynamic_revenue_compressed(
-                    all_shows, num_screens, open_time, close_time
-                )[1]
+                revenue_5 = min_cost_flow(all_shows, num_screens)[1]
                 all_times[set_name][num_screens][4] += time.perf_counter() - start_time
 
-                start_time = time.perf_counter()
-                revenue_6 = min_cost_flow(all_shows, num_screens)[1]
-                all_times[set_name][num_screens][5] += time.perf_counter() - start_time
-
-                revenues = [
-                    revenue_1,
-                    revenue_2,
-                    revenue_3,
-                    revenue_4,
-                    revenue_5,
-                    revenue_6,
-                ]
+                revenues = [revenue_1, revenue_2, revenue_3, revenue_4, revenue_5]
                 all_results[set_name][num_screens].append(revenues)
 
                 # every algorithm that reaches the highest revenue gets a point (ties count for all)

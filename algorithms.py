@@ -42,10 +42,11 @@ def total_revenue(screens: list[list[Showing]]) -> int:
     return total
 
 
+# Greedy algorithm that takes the highest-revenue showings first
 def highest_revenue_first(
     shows: list[Showing], num_screens: int
 ) -> tuple[list[list[Showing]], int]:
-    # Greedy: take the highest-revenue showing first, skip any that conflict.
+
     screens = [[] for i in range(num_screens)]
     ordered = sorted(shows, key=lambda s: s.revenue, reverse=True)
 
@@ -55,10 +56,10 @@ def highest_revenue_first(
     return screens, total_revenue(screens)
 
 
+# Greedy algorithm that ranks showings by revenue/duration
 def revenue_per_minute(
     shows: list[Showing], num_screens: int
 ) -> tuple[list[list[Showing]], int]:
-    # Greedy: same idea, but ranked by revenue divided by length of showing.
     screens = [[] for i in range(num_screens)]
     ordered = sorted(shows, key=lambda s: s.revenue / (s.end - s.start), reverse=True)
 
@@ -68,10 +69,10 @@ def revenue_per_minute(
     return screens, total_revenue(screens)
 
 
+# Greedy algorithm that picks the shows with the earlist end times first
 def earliest_finish_time(
     shows: list[Showing], num_screens: int
 ) -> tuple[list[list[Showing]], int]:
-    # Greedy: always consider the showing that finishes earliest next.
     screens = [[] for i in range(num_screens)]
     ordered = sorted(shows, key=lambda s: s.end)
 
@@ -86,60 +87,18 @@ def dynamic_revenue(
 ) -> tuple[list[list[Showing]], int]:
     # Dynamic programming, one screen at a time.
     #
-    # best[t]   = best possible revenue from opening time up to minute t
-    # chosen[t] = the showing that ends at minute t in that best solution
-    #             (None if the best solution at t is the same as at t-1)
+    # The time axis is compressed to the minutes where a showing starts or ends,
+    # because the DP values cannot change between those minutes. times[i] is the
+    # i-th of those minutes.
+    #
+    # best[i]   = best possible revenue from opening time up to times[i]
+    # chosen[i] = the showing that ends at times[i] in that best solution
+    #             (None if the best solution at times[i] is the same as at
+    #             times[i - 1])
     #
     # After solving one screen, its showings are removed from the pool and
     # the next screen is solved with what is left. The screens' schedules
     # together make up the full theater schedule.
-    remaining = list(shows)
-    screens = []
-
-    for screen_number in range(num_screens):
-        best = [0] * (close_time + 1)
-        chosen = [None] * (close_time + 1)
-
-        for t in range(open_time + 1, close_time + 1):
-            best[t] = best[t - 1]  # option 1: nothing ends at t, keep previous best
-
-            for show in remaining:
-                if show.end == t and show.start >= open_time:
-                    # option 2: use this showing, plus the best before it starts
-                    value = best[show.start] + show.revenue
-                    if value > best[t]:
-                        best[t] = value
-                        chosen[t] = show
-
-        # walk backwards through the table to find which showings were used
-        schedule = []
-        t = close_time
-        while t > open_time:
-            if chosen[t] is not None:
-                schedule.append(chosen[t])
-                t = chosen[t].start
-            else:
-                t = t - 1
-        schedule.reverse()
-
-        screens.append(schedule)
-
-        # Remove the chosen showings by identity (id), not by matching fields. With lots of
-        # showings, two different showings can have identical fields (same movie, times,
-        # attendance, revenue), and matching by fields would remove both.
-        chosen_ids = {id(s) for s in schedule}
-        remaining = [s for s in remaining if id(s) not in chosen_ids]
-
-    return screens, total_revenue(screens)
-
-
-def dynamic_revenue_compressed(
-    shows: list[Showing], num_screens: int, open_time: int, close_time: int
-) -> tuple[list[list[Showing]], int]:
-    # Same DP as dynamic_revenue, with the time axis compressed to the minutes
-    # where a showing starts or ends. The DP values cannot change between those
-    # minutes, so this returns the same schedules using O(number of showings)
-    # table space instead of O(close_time).
     #
     # Showings outside [open_time, close_time] can never be selected, so they
     # are dropped before the time points are collected.
@@ -183,6 +142,9 @@ def dynamic_revenue_compressed(
 
         screens.append(schedule)
 
+        # Remove the chosen showings by identity (id), not by matching fields. With lots of
+        # showings, two different showings can have identical fields (same movie, times,
+        # attendance, revenue), and matching by fields would remove both.
         chosen_ids = {id(s) for s in schedule}
         remaining = [s for s in remaining if id(s) not in chosen_ids]
 
